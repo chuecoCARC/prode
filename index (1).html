@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<title>Contador de prode</title>
+<meta name="claude:search" content="Calculadora de puntos para un prode de fútbol de WhatsApp. Se pegan los resultados reales y los pronósticos de cada jugador; da 3 puntos por resultado exacto y 1 por acertar ganador o empate, y arma el resultado de cada cruce. Parecida a una planilla de pronósticos deportivos.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--bg:#f4f6f8;--card:#fff;--ink:#14213d;--mute:#5a6578;--line:#d9dee6;--acc:#f2b705;--accink:#14213d;--cel:#2b7bbf;--bad:#b42318;--ok:#1a7f37;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0e1522;--card:#17213a;--ink:#e8edf5;--mute:#9aa7bd;--line:#2c3a58;--cel:#7cb7ec;--bad:#ff8a80;--ok:#6fd48a;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0e1522;--card:#17213a;--ink:#e8edf5;--mute:#9aa7bd;--line:#2c3a58;--cel:#7cb7ec;--bad:#ff8a80;--ok:#6fd48a;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:760px;margin:0 auto;padding:16px}
+h1{font-size:1.5rem;margin:8px 0 4px}
+p.s{color:var(--mute);margin:0 0 16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px;margin-bottom:12px;overflow-x:auto}
+h2{font-size:1rem;margin:0 0 2px}
+label.h{display:block;color:var(--mute);font-size:.85rem;margin-bottom:6px}
+textarea{width:100%;box-sizing:border-box;min-height:130px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:8px;font:14px/1.4 ui-monospace,Menlo,Consolas,monospace}
+.row{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+input[type=number]{width:70px;background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px}
+button{font:inherit;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:6px;padding:8px 14px;cursor:pointer}
+button.p{background:var(--acc);color:var(--accink);border-color:var(--acc);font-weight:700}
+button:focus-visible,textarea:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--cel);outline-offset:2px}
+table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td.n,th.n{text-align:right}
+.warn{border-left:4px solid var(--bad);padding:6px 10px;margin:6px 0;background:var(--bg);white-space:normal}
+details{border-bottom:1px solid var(--line);padding:4px 0}
+summary{cursor:pointer}
+.z{color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>Contador de prode</h1>
+<p class="s">Pegá los resultados reales y los prodes. Exacto suma 3, ganador o empate suma 1.</p>
+
+<section><h2>1. Resultados reales (90 minutos)</h2>
+<label class="h" for="real">Una línea por partido, como “Como 2-1 Bologna”. Sirven las líneas del fixture con hora y bandera.</label>
+<textarea id="real"></textarea></section>
+
+<section><h2>2. Prodes de los jugadores</h2>
+<label class="h" for="prodes">Pegá todos juntos, en el orden en que los mandó cada jugador (el primero de la lista mandó primero). Cada prode empieza con su línea “Equipo: nombre”. Quien no mandó un partido, simplemente no lo tiene.</label>
+<textarea id="prodes" style="min-height:220px"></textarea></section>
+
+<section><h2>3. Cruces de la fecha</h2>
+<label class="h" for="cruces">Una línea por cruce, como “Rosario Central vs Arsenal”. El orden dentro de la línea no importa: quién copia se decide por el orden en que pegaste los prodes. Se revisa si el que mandó después copió más de 2 resultados iguales. Si lo dejás vacío, solo se cuentan los puntos de cada jugador.</label>
+<textarea id="cruces" style="min-height:90px"></textarea></section>
+
+<section><details><summary><b>Abreviaturas de equipos (editable)</b></summary>
+<p class="z" style="margin:8px 0">Una línea por equipo: nombre oficial, dos puntos y las variantes separadas por “|”. Ejemplo: Dep. Norte: Deportivo Norte | dep norte. No importan mayúsculas, tildes ni puntos. Se guarda en este navegador.</p>
+<textarea id="alias" style="min-height:260px"></textarea>
+<p class="row"><button id="asave">Guardar</button><button id="areset">Restaurar la lista original</button><button id="acopy">Copiar lista</button><span id="amsg" class="z"></span></p>
+</details></section>
+
+<section class="row">
+<label>Fecha N° <input type="number" id="fecha" value="1" min="1"></label>
+
+<button class="p" id="go">Calcular</button>
+<button id="ex">Cargar ejemplo</button>
+</section>
+
+<div id="out"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const norm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/\s+/g,' ').trim();
+const SK=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]/g,'');
+const AL={
+'Independiente':['CAI'],
+'Independiente (F)':['Independiente de Fernández'],
+'Valdés (25 de Mayo)':['valdes 25dm','valdés 25dm'],
+'Central Cba (SdE)':['Central cba'],
+'Independiente Rivadavia':['CSIR','Ind. Rivadavia','ind rivadavia'],
+'Sportivo Belgrano':['Sp. Belgrano','CSB'],
+'San Martín (T)':['San Martín T'],
+'Dep. Mandiyú':['Dep.Mandiyú','deportivo mandiyu'],
+'CD Jorge Gibson Brown':['JG Brown'],
+'Juventud Unida':['Juv. Unida','juv unida'],
+'Estudiantes (RC)':['Estudiantes RC'],
+'Estudiantes LP':['edlp'],
+'Dep. Morón':['deportivo moron','cdm'],
+'C.A. Yacutinga':['ca yacutinga','yacutinga','c.a yacutinga'],
+'Argentinos Juniors':['arg juniors','aaaj','argentinos jrs','arg. juniors'],
+'Alumni (25dM)':['Alumni 25 de Mayo','alumni 25dm','alumni (25dm)'],
+'C.A. Tostado':['ca tostado','tostado','atletico tostado','c.a tostado'],
+'Central Norte (S)':['central norte','central norte (s)'],
+'Juventud Antoniana':['juv antoniana','j antoniana','juv. antoniana'],
+'Atlético de Rafaela':['Atletico Rafaela','atletico de rafaela'],
+'Estudiantes (BA)':['estudiantes','estudiantes caseros','estudiantes ba'],
+'Defensa y Justicia':['def. y justicia','dyj','def y justicia'],
+'Unión (AS)':['Unión as'],
+'Mitre (SdE)':['mitre','mitre SE'],
+'Gimnasia LP':['Gimnasia'],
+'River Plate (VB)':['river plate vb'],
+'Defensores Unidos':['CADU','def. unidos','def unidos'],
+'Atlético Tucumán':['atl. tucuman','atl tucuman'],
+'Vélez Sarsfield':['CAVS','velez'],
+"Newell's":['canob','newells'],
+'Dep. Norte':['Deportivo Norte','Deportivo Norte (MdP)','Deportivo Norte mdp','Dep norte MDP','dep norte'],
+'Ind. Chivilcoy':['Independiente Chivilcoy','ind chivilcoy','cai chivilcoy'],
+'Real Madrid (TdF)':['real madrid','real madrid tdf','r. madrid tdf','r madrid tdf','madrid','madrid tdf'],
+'Quilmes':['qac','quilmes ⚪🔵'],
+'Chaco For Ever':['chacoforever','chaco4ever']
+};
+const DEF=Object.keys(AL).map(c=>c+': '+AL[c].join(' | ')).join('\n');
+let MAP={};
+function buildMap(txt){
+  const m={},conf=[];
+  const add=(v,c)=>{const k=SK(v);if(!k)return;if(m[k]&&m[k]!==c)conf.push('“'+v.trim()+'” figura en '+m[k]+' y en '+c);m[k]=c;};
+  txt.split('\n').forEach(l=>{
+    const i=l.indexOf(':');if(i<1)return;
+    const c=l.slice(0,i).trim();if(!c)return;
+    add(c,c);
+    l.slice(i+1).split('|').forEach(v=>{if(v.trim())add(v,c);});
+  });
+  MAP=m;return conf;
+}
+let saved=null;
+try{saved=localStorage.getItem('prode_alias');}catch(e){}
+buildMap(saved||DEF);
+const label=n=>MAP[SK(n)]||n.trim();
+const id=n=>SK(MAP[SK(n)]||n);
+const FLAGS=/[\u{1F1E6}-\u{1F1FF}\u{1F3F4}\u{E0020}-\u{E007F}]/gu;
+function parseLine(l){
+  l=l.replace(FLAGS,' ').replace(/^\s*\d{1,2}[:.]\d{2}\s+/,'').trim();
+  const m=l.match(/^(.+?)\s+(\d+)\s*[-–]\s*(\d+)\s+(.+)$/);
+  return m?{home:m[1].trim(),away:m[4].trim(),h:+m[2],a:+m[3]}:null;
+}
+const key=p=>id(p.home)+'|'+id(p.away);
+function score(q,r){
+  if(q.h===r.h&&q.a===r.a)return 3;
+  return Math.sign(q.h-q.a)===Math.sign(r.h-r.a)?1:0;
+}
+function run(){
+  const warns=[],real=[],rk={};
+  buildMap($('alias').value).forEach(w=>warns.push('Abreviaturas: '+w));
+  $('real').value.split('\n').forEach(l=>{const p=parseLine(l);if(p){p.key=key(p);if(!rk[p.key]){rk[p.key]=p;real.push(p);}}});
+  if(!real.length){$('out').innerHTML='<section><div class="warn">No encontré resultados reales. Pegá líneas como “Como 2-1 Bologna”.</div></section>';return;}
+  const players=[];let cur=null;
+  $('prodes').value.split('\n').forEach(l=>{
+    const e=l.match(/equipo\s*:\s*(.*)$/i);
+    if(e){
+      const n=e[1].trim();cur=null;
+      if(n){
+        cur=players.find(p=>id(p.name)===id(n));
+        if(cur)warns.push(n+': aparece más de una vez. Se juntan los partidos de ambos mensajes y, si repite uno, vale el último.');
+        else{cur={name:label(n),preds:{},ord:players.length};players.push(cur);}
+      }
+      return;
+    }
+    const p=parseLine(l);if(!p)return;
+    if(!cur){warns.push('Línea sin “Equipo:” arriba, ignorada: '+l.trim());return;}
+    const k=key(p);
+    if(!rk[k]){warns.push(cur.name+': partido no reconocido, revisá los nombres: '+l.trim());return;}
+    cur.preds[k]={h:p.h,a:p.a};
+  });
+  players.forEach(p=>{
+    p.det=real.map(r=>{const q=p.preds[r.key];return{r,q,pt:q?score(q,r):null};});
+    p.tot=p.det.reduce((s,d)=>s+(d.pt||0),0);
+  });
+  const pm={};players.forEach(p=>pm[id(p.name)]=p);
+  const cr=[],used=new Set();
+  $('cruces').value.split('\n').forEach(l=>{
+    l=l.trim();if(!l)return;
+    const m=l.match(/^(.+?)\s+(?:vs\.?|x|-|–)\s+(.+)$/i);
+    if(!m){warns.push('Cruce no reconocido: '+l);return;}
+    const get=n=>{const p=pm[id(n)];if(p)used.add(id(n));else warns.push(label(n)+': no mandó prode o el nombre no coincide con “Equipo:”. Cuenta 0 puntos.');return{name:label(n),pts:p?p.tot:0,p};};
+    const a=get(m[1].trim()),b=get(m[2].trim());
+    let cop=[],first=null,second=null;
+    if(a.p&&b.p){first=a.p.ord<=b.p.ord?a:b;second=first===a?b:a;cop=real.filter(r=>{const x=first.p.preds[r.key],y=second.p.preds[r.key];return x&&y&&x.h===y.h&&x.a===y.a;});}
+    const sanc=cop.length>2;
+    if(sanc){second.pts=Math.max(0,second.pts-3);warns.push('Sanción: '+second.name+' (mandó después) copió '+cop.length+' resultados iguales de '+first.name+' (máximo 2): '+cop.map(r=>r.home+' '+first.p.preds[r.key].h+'-'+first.p.preds[r.key].a+' '+r.away).join('; ')+'. Se le restan 3 puntos en este cruce.');}
+    cr.push({a,b,cop:cop.length,sanc,who:second?second.name:'',la:a.pts>b.pts?3:a.pts<b.pts?0:1,lb:b.pts>a.pts?3:b.pts<a.pts?0:1});
+  });
+  if(cr.length)players.forEach(p=>{if(!used.has(id(p.name)))warns.push(p.name+': mandó prode pero no está en ningún cruce.');});
+
+  const sorted=[...players].sort((x,y)=>y.tot-x.tot||x.name.localeCompare(y.name));
+  let h='';
+  if(warns.length)h+='<section><h2>Para revisar</h2>'+warns.map(w=>'<div class="warn">'+esc(w)+'</div>').join('')+'</section>';
+  h+='<section><h2>Puntos por jugador</h2><table><tr><th>Equipo</th><th class="n">Puntos</th></tr>'+
+    sorted.map(p=>'<tr><td>'+esc(p.name)+'</td><td class="n"><b>'+p.tot+'</b></td></tr>').join('')+'</table>'+
+    '<div style="margin-top:10px">'+sorted.map(p=>'<details><summary>'+esc(p.name)+' ('+p.tot+')</summary><table><tr><th>Partido</th><th>Real</th><th>Prode</th><th class="n">Pts</th></tr>'+
+      p.det.map(d=>'<tr><td>'+esc(d.r.home+' - '+d.r.away)+'</td><td>'+d.r.h+'-'+d.r.a+'</td><td>'+(d.q?d.q.h+'-'+d.q.a:'<span class="z">sin prode</span>')+'</td><td class="n">'+(d.pt===null?'0':d.pt)+'</td></tr>').join('')+
+      '</table></details>').join('')+'</div></section>';
+  if(cr.length){
+    const lines=cr.map(c=>c.a.name+' * '+c.a.pts+'-'+c.b.pts+' * '+c.b.name);
+    const n=$('fecha').value||'1',f=true;
+    let msg;
+    if(f){
+      msg='_* FECHA '+n+' 💛🇦🇷 *_\n\n'+lines.join('\n')+'\n\n_* #SomosArgentina 💛🇦🇷 *_';
+    }else{
+      msg='FECHA '+n+' 💛🇦🇷\n\n'+lines.join('\n')+'\n\n#SomosArgentina 💛🇦🇷';
+    }
+    h+='<section><h2>Resultados de los cruces</h2><table><tr><th>Cruce</th><th>Copias</th><th class="n">Suma</th></tr>'+
+      cr.map(c=>'<tr><td>'+esc(c.a.name+' '+c.a.pts+'-'+c.b.pts+' '+c.b.name)+'</td><td>'+(c.sanc?'<b style="color:var(--bad)">'+c.cop+' (sanción −3 a '+esc(c.who)+')</b>':c.cop)+'</td><td class="n">'+c.la+' / '+c.lb+'</td></tr>').join('')+'</table>'+
+      '<p class="z" style="margin:6px 0">Suma: puntos que cada equipo se lleva a la tabla (para cargar en CopaFacil).</p>'+
+      '<label class="h" for="msg">Mensaje para el grupo</label><textarea id="msg" readonly style="min-height:'+(f?260:200)+'px">'+esc(msg)+'</textarea>'+
+      '<p><button id="cp">Copiar mensaje</button></p></section>';
+  }
+  $('out').innerHTML=h;
+  const cp=$('cp');
+  if(cp)cp.onclick=async()=>{
+    const t=$('msg');let ok=false;
+    try{await navigator.clipboard.writeText(t.value);ok=true;}catch(e){t.select();try{ok=document.execCommand('copy');}catch(e2){}}
+    cp.textContent=ok?'Copiado':'Seleccioná el texto y copialo';
+  };
+}
+$('alias').value=saved||DEF;
+$('asave').onclick=()=>{
+  const c=buildMap($('alias').value);let ok=true;
+  try{localStorage.setItem('prode_alias',$('alias').value);}catch(e){ok=false;}
+  $('amsg').textContent=(ok?'Guardado en este navegador.':'Aplicado, pero este navegador no permite guardarla.')+(c.length?' Ojo: '+c.join('; ')+'.':'');
+};
+$('areset').onclick=()=>{
+  $('alias').value=DEF;buildMap(DEF);
+  try{localStorage.removeItem('prode_alias');}catch(e){}
+  $('amsg').textContent='Lista original restaurada.';
+};
+$('acopy').onclick=async()=>{
+  const t=$('alias');
+  try{await navigator.clipboard.writeText(t.value);$('amsg').textContent='Lista copiada.';}
+  catch(e){t.select();let ok=false;try{ok=document.execCommand('copy');}catch(e2){}$('amsg').textContent=ok?'Lista copiada.':'Seleccioná el texto y copialo.';}
+};
+$('go').onclick=run;
+$('ex').onclick=()=>{
+  $('real').value='16:45 🇮🇹 Como 2-1 Bologna\n17:00 🇪🇸 Real Betis 1-1 Racing de Santander\n17:00 🇪🇸 Las Palmas 1-1 Celta de Vigo B\n17:30 🇵🇹 Gil Vicente 0-4 Sp. Lisboa\n18:30 🇻🇪 Carabobo 1-1 Dep. Táchira\n19:00 🇦🇷 Rosario Central 0-0 River Plate';
+  $('prodes').value='FECHA 1\nEquipo: Rosario Central\n16:45 🇮🇹 Como 2-1 Bologna\n17:00 🇪🇸 Real Betis 1-0 Racing de Santander\n17:00 🇪🇸 Las Palmas 1-2 Celta de Vigo B\n17:30 🇵🇹 Gil Vicente 0-2 Sp. Lisboa\n18:30 🇻🇪 Carabobo 1-0 Dep. Táchira\n19:00 🇦🇷 Rosario Central 1-1 River Plate\n\nFECHA 1\nEquipo: Arsenal\n16:45 🇮🇹 Como 2-1 Bologna\n17:00 🇪🇸 Real Betis 3-0 Racing de Santander\n17:00 🇪🇸 Las Palmas 1-0 Celta de Vigo B\n17:30 🇵🇹 Gil Vicente 1-2 Sp. Lisboa\n18:30 🇻🇪 Carabobo 1-1 Dep. Táchira\n19:00 🇦🇷 Rosario Central 1-1 River Plate\n\nFECHA 1\nEquipo: Deportivo Norte\n16:45 🇮🇹 Como 2-0 Bologna\n17:00 🇪🇸 Real Betis 2-1 Racing de Santander\n17:00 🇪🇸 Las Palmas 2-0 Celta de Vigo B\n17:30 🇵🇹 Gil Vicente 0-2 Sp. Lisboa\n18:30 🇻🇪 Carabobo 1-1 Dep. Táchira\n19:00 🇦🇷 Rosario Central 1-2 River Plate\n\nFECHA 1\nEquipo: Defensa y Justicia\n17:30 🇵🇹 Gil Vicente 0-1 Sp. Lisboa\n18:30 🇻🇪 Carabobo 0-2 Dep. Táchira\n19:00 🇦🇷 Rosario Central 2-1 River Plate';
+  $('cruces').value='Rosario Central vs Arsenal\nDeportivo Norte vs Defensa y Justicia';
+  run();
+};
+</script>
+</body>
+</html>
